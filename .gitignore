@@ -1,2 +1,7 @@
 # Local configuration for tuf-on-ci-sign
 .tuf-on-ci-sign.ini
+
+# Never commit private key material or local Python environments.
+*.pem
+.venv/
+__pycache__/
