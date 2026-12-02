@@ -1,0 +1,33 @@
+name: Tilecast signing tools
+
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/**', 'tests/**', 'roles.json', 'pyproject.toml', 'uv.lock', '.github/workflows/signing-tools.yml']
+  pull_request:
+    paths: ['scripts/**', 'tests/**', 'roles.json', 'pyproject.toml', 'uv.lock', '.github/workflows/signing-tools.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@20cfd1bf945f4377ade1205e4dbc17946fc9a30d # v10.0.1
+        with:
+          python-version: '3.12'
+          enable-cache: false
+      - run: uv run --locked python -m unittest discover -s tests -v
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: theupdateframework/tuf-on-ci
+          ref: 662382a8295b89a9d538390ce8b9bb85b207a93d # v0.21.0
+          path: upstream
+          persist-credentials: false
+      - name: Test the pinned upstream publisher and TUF client
+        run: |
+          uv sync --directory upstream --frozen --no-dev --package tuf-on-ci
+          upstream/.venv/bin/python -m unittest discover -s tests -v
