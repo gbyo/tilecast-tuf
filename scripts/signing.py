@@ -225,6 +225,16 @@ def rotate(role, old_keyid, replacement, directory=META):
     delegated_roles = ONLINE if online else (("channels", "releases") if role == "releases" else (role,))
     if any(old_keyid not in delegator.get_delegated_role(r).keyids for r in delegated_roles):
         raise ValueError("Old key is not in the role")
+    # Validate every affected file against the old delegation before changing
+    # any metadata. An incomplete or unsigned signing event must not be rotated.
+    changed_delegates = ("channels", "releases") if role == "releases" else (("targets",) if role == "targets" else ())
+    delegates = {}
+    for delegated_role in changed_delegates:
+        delegated = load(delegated_role, directory)
+        if not isinstance(delegated.signed, Targets):
+            raise ValueError(f"Unexpected metadata type for {delegated_role}")
+        delegator.verify_delegate(delegated_role, delegated.signed_bytes, delegated.signatures)
+        delegates[delegated_role] = delegated
     # Keep the previous root, including its threshold signatures.
     for r in delegated_roles:
         delegator.add_key(replacement_key, r)
@@ -233,13 +243,12 @@ def rotate(role, old_keyid, replacement, directory=META):
     md.signed.version += 1
     md.signed.expires = expiry(changed_role)
     md.signatures.clear()
-    save(changed_role, md, directory)
-    changed_delegates = ("channels", "releases") if role == "releases" else (("targets",) if role == "targets" else ())
-    for delegated_role in changed_delegates:
-        delegated = load(delegated_role, directory)
+    for delegated_role, delegated in delegates.items():
         delegated.signed.version += 1
         delegated.signed.expires = expiry(delegated_role)
         delegated.signatures.clear()
+    save(changed_role, md, directory)
+    for delegated_role, delegated in delegates.items():
         save(delegated_role, delegated, directory)
 
 

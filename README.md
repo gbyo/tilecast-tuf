@@ -118,7 +118,8 @@ days remaining and snapshot with seven days remaining.
 
 ## Key rotation and recovery
 
-Start a new signing event branch from current `main`. Generate a fresh
+Start a new signing event branch from current `main` with a clean working
+tree. Generate a fresh
 key into a different outside directory; use its public key path, not the
 private key, to prepare a replacement:
 
@@ -137,6 +138,11 @@ uv run --locked python scripts/signing.py rotate ROLE OLD_KEY_ID /path/to/replac
   just before merging the verified signing event, then dispatch online
   signing on main. The short mismatch window can suspend renewal but
   cannot authorize a release. Do not overwrite the previous signed root.
+
+If rotation stops during a write, do not sign or publish the partial event.
+The previous signed metadata remains in the parent commit. Start another
+clean signing-event branch from that commit and retry with the same public
+replacement key. Keep the failed branch for diagnosis.
 
 If a workflow fails, review the failure issue and manually dispatch online
 signing on `main` once corrected. If Pages publishing fails after signing,

@@ -16,7 +16,30 @@ jobs:
     permissions:
       contents: read # for checking out the repository
     steps:
+      - name: Check whether the repository has been initialized
+        id: bootstrap
+        if: github.workflow == 'TUF-on-CI repository tests'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          path: bootstrap-check
+      - name: Detect a genuinely uninitialized repository
+        id: initialized
+        if: steps.bootstrap.outcome == 'success'
+        working-directory: bootstrap-check
+        run: |
+          if git ls-remote --exit-code --heads origin refs/heads/publish; then
+            exit 0
+          else
+            status=$?
+            if [ "$status" != 2 ]; then exit "$status"; fi
+          fi
+          if [ ! -e metadata/root.json ] && [ ! -e metadata/root_history ]; then
+            echo "::notice::Initial key ceremony has not run; no published repository to test."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Smoke test TUF-on-CI repository with a TUF client
+        if: steps.initialized.outputs.skip != 'true'
         uses: theupdateframework/tuf-on-ci/actions/test-repository@662382a8295b89a9d538390ce8b9bb85b207a93d # v0.21.0
 
   update-issue:

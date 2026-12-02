@@ -7,7 +7,9 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
+from securesystemslib.exceptions import StorageError
 from tuf.api.exceptions import DownloadHTTPError, LengthOrHashMismatchError, UnsignedMetadataError
+from tuf.api.serialization import DeserializationError
 from tuf.ngclient import FetcherInterface, Updater
 from tuf.api.metadata import TargetFile
 
@@ -174,6 +176,31 @@ class Signing(unittest.TestCase):
                          self.metadata, self.targets)
             self.verify(role)
         self.verify("targets")
+
+    def test_release_rotation_refuses_incomplete_metadata_without_changes(self):
+        self.sign_all()
+        old = signing.load("targets", self.metadata)
+        replacement = self.base / "replacement"
+        signing.keygen(replacement, "releases-1", self.password)
+        releases = self.metadata / "releases.json"
+        original = releases.read_bytes()
+        md = signing.load("releases", self.metadata)
+        md.signatures.clear()
+        for failure, expected in (("missing", StorageError), ("malformed", DeserializationError),
+                                  ("unsigned", UnsignedMetadataError)):
+            with self.subTest(failure=failure):
+                if failure == "missing":
+                    releases.unlink()
+                elif failure == "malformed":
+                    releases.write_text("invalid metadata")
+                else:
+                    signing.save("releases", md, self.metadata)
+                before = {p: p.read_bytes() for p in self.metadata.rglob("*.json")}
+                with self.assertRaises(expected):
+                    signing.rotate("releases", old.signed.delegations.roles["releases"].keyids[0],
+                                   replacement / "releases-1.pub.pem", self.metadata)
+                self.assertEqual(before, {p: p.read_bytes() for p in self.metadata.rglob("*.json")})
+                releases.write_bytes(original)
 
     @unittest.skipUnless(CIRepository is not None, "Run with pinned upstream TUF-on-CI")
     def test_upstream_publication_and_online_rotation(self):
